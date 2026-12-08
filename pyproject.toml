@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "observatory-dome-rag"
+version = "0.1.0"
+description = "High-altitude astronomical observatory dome maintenance RAG with pre-retrieval ACL pruning, revision DAG filtering, RRF fusion, and sentence-level grounding."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

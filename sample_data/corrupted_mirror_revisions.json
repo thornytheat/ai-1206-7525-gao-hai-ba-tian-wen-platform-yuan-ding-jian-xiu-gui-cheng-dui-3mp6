@@ -1,0 +1,61 @@
+{
+  "dataset": "corrupted_mirror_revisions",
+  "description": "Corrupted SOP revision graph with 2-node cycle, self-loop, overlapping effective windows, and timezone skew.",
+  "editions": [
+    {
+      "sop_id": "SOP-CORRUPT-LOOP-A",
+      "sop_family": "ALI_PRIMARY_MIRROR_LOOP",
+      "version_seq": 1,
+      "title": "主镜环路测试版A",
+      "status": "ACTIVE",
+      "supersedes_id": "SOP-CORRUPT-LOOP-B",
+      "superseded_by_id": "SOP-CORRUPT-LOOP-B",
+      "effective_start": "2025-01-01T00:00:00Z",
+      "effective_end": "2028-01-01T00:00:00Z"
+    },
+    {
+      "sop_id": "SOP-CORRUPT-LOOP-B",
+      "sop_family": "ALI_PRIMARY_MIRROR_LOOP",
+      "version_seq": 2,
+      "title": "主镜环路测试版B",
+      "status": "ACTIVE",
+      "supersedes_id": "SOP-CORRUPT-LOOP-A",
+      "superseded_by_id": "SOP-CORRUPT-LOOP-A",
+      "effective_start": "2025-02-01T00:00:00Z",
+      "effective_end": "2028-01-01T00:00:00Z"
+    },
+    {
+      "sop_id": "SOP-SELF-REF",
+      "sop_family": "SELF_REF_SHUTTER",
+      "version_seq": 1,
+      "title": "自引用快门规程",
+      "status": "ACTIVE",
+      "supersedes_id": "SOP-SELF-REF",
+      "superseded_by_id": null,
+      "effective_start": "2025-01-01T00:00:00Z",
+      "effective_end": "2028-01-01T00:00:00Z"
+    },
+    {
+      "sop_id": "SOP-OVERLAP-V1",
+      "sop_family": "GAO_SEAL_FAMILY",
+      "version_seq": 1,
+      "title": "高美古密封条规程v1",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "superseded_by_id": null,
+      "effective_start": "2025-01-01T00:00:00+08:00",
+      "effective_end": "2027-01-01T00:00:00+08:00"
+    },
+    {
+      "sop_id": "SOP-OVERLAP-V2",
+      "sop_family": "GAO_SEAL_FAMILY",
+      "version_seq": 2,
+      "title": "高美古密封条规程v2",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "superseded_by_id": null,
+      "effective_start": "2025-06-01T00:00:00Z",
+      "effective_end": "2028-06-01T00:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "dataset": "dirty_dome_dialogs",
+  "description": "Multi-turn noisy observatory engineer utterances with BOM, ZWSP, full-width NFKC chars, combining marks, and emoji.",
+  "samples": [
+    {
+      "sample_id": "DLG-001",
+      "station_id": "OBS-ALI-5100",
+      "role": "cryo_specialist",
+      "history": [
+        {
+          "turn_index": 0,
+          "speaker": "engineer",
+          "utterance": "阿里4.2米圆顶准备开罐检修主镜镀膜室。",
+          "station_hint": "OBS-ALI-5100",
+          "bay_hint": "Ali-4.2m-Dome-A"
+        }
+      ],
+      "follow_up": "\ufeffＭ１主镜\u200b铝膜脱附🔭，刚才那台圆顶的清洗液温度和真空度要求是多少？⚠️"
+    },
+    {
+      "sample_id": "DLG-002",
+      "station_id": "OBS-ALI-5100",
+      "role": "dome_operator",
+      "history": [
+        {
+          "turn_index": 0,
+          "speaker": "engineer",
+          "utterance": "Ali-4.2m-Dome-A外面阵风到17m/s且有点结霜。",
+          "station_hint": "OBS-ALI-5100",
+          "bay_hint": "Ali-4.2m-Dome-A"
+        }
+      ],
+      "follow_up": "e\u0301ncoder\u200c耦合器\u200d和那台双叶快门怎么锁止？❄️"
+    },
+    {
+      "sample_id": "DLG-003",
+      "station_id": "OBS-LEN-4200",
+      "role": "dome_operator",
+      "history": [],
+      "follow_up": "\ufeff冷湖２．５米圆顶零下22度，方位导轨小齿轮能涂锂基脂吗？"
+    }
+  ]
+}

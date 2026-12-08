@@ -1,0 +1,54 @@
+{
+  "dataset": "degraded_eval_queries",
+  "description": "Offline evaluation cases covering valid observatory hits, empty relevant sets, empty predictions, and OOD abstentions.",
+  "cases": [
+    {
+      "case_id": "EVAL-ALI-01",
+      "bucket": "OBS-ALI-5100/primary_mirror",
+      "relevant_clause_ids": ["CL-ALI-M2-01", "CL-ALI-M2-02"],
+      "predicted_clause_ids": ["CL-ALI-M2-02", "CL-ALI-M2-01", "CL-ALI-S2-01"],
+      "obsolete_clause_ids": ["CL-ALI-M1-01"],
+      "unauthorized_clause_ids": ["CL-ALI-E1-01"],
+      "cited_clause_ids": ["CL-ALI-M2-01", "CL-ALI-M2-02"],
+      "grounding_coverage": 1.0,
+      "abstained": false,
+      "expected_abstain": false
+    },
+    {
+      "case_id": "EVAL-ALI-02",
+      "bucket": "OBS-ALI-5100/shutter_drive",
+      "relevant_clause_ids": ["CL-ALI-S2-01", "CL-ALI-S2-02"],
+      "predicted_clause_ids": ["CL-ALI-S2-01", "CL-ALI-S2-02"],
+      "obsolete_clause_ids": ["CL-ALI-S1-01"],
+      "unauthorized_clause_ids": [],
+      "cited_clause_ids": ["CL-ALI-S2-01"],
+      "grounding_coverage": 1.0,
+      "abstained": false,
+      "expected_abstain": false
+    },
+    {
+      "case_id": "EVAL-DEGEN-03",
+      "bucket": "OOD_AND_EMPTY",
+      "relevant_clause_ids": [],
+      "predicted_clause_ids": [],
+      "obsolete_clause_ids": ["CL-ALI-M1-01"],
+      "unauthorized_clause_ids": ["CL-ALI-E1-01"],
+      "cited_clause_ids": [],
+      "grounding_coverage": 0.0,
+      "abstained": true,
+      "expected_abstain": true
+    },
+    {
+      "case_id": "EVAL-MISS-04",
+      "bucket": "OBS-LEN-4200/azimuth",
+      "relevant_clause_ids": ["CL-LEN-A2-01"],
+      "predicted_clause_ids": [],
+      "obsolete_clause_ids": ["CL-LEN-R1-01"],
+      "unauthorized_clause_ids": [],
+      "cited_clause_ids": [],
+      "grounding_coverage": 0.0,
+      "abstained": true,
+      "expected_abstain": false
+    }
+  ]
+}

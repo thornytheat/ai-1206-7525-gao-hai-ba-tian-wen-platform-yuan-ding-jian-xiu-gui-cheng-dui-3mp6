@@ -1,0 +1,242 @@
+{
+  "catalog_version": "2026.12.1",
+  "editions": [
+    {
+      "sop_id": "SOP-ALI-SHUTTER-v1",
+      "sop_family": "ALI_DOME_SHUTTER",
+      "version_seq": 1,
+      "title": "阿里台站圆顶双叶快门液压锁止规程（旧版）",
+      "station_id": "OBS-ALI-5100",
+      "dome_bay": "Ali-4.2m-Dome-A",
+      "subsystem": "shutter_drive",
+      "required_clearance": "L2_STATION_OPS",
+      "status": "SUPERSEDED",
+      "supersedes_id": null,
+      "superseded_by_id": "SOP-ALI-SHUTTER-v2",
+      "effective_start": "2023-01-01T00:00:00Z",
+      "effective_end": "2025-06-01T00:00:00Z",
+      "clauses": [
+        {
+          "clause_id": "CL-ALI-S1-01",
+          "clause_code": "SHU-OLD-01",
+          "equipment_tag": "SHUTTER-HYD-A",
+          "safety_tag": "OBSOLETE_PRESSURE",
+          "text": "旧版快门锁止允许在风速22 m/s时仅合上机械插销而不切断主液压泵旁通阀。"
+        }
+      ]
+    },
+    {
+      "sop_id": "SOP-ALI-SHUTTER-v2",
+      "sop_family": "ALI_DOME_SHUTTER",
+      "version_seq": 2,
+      "title": "阿里4.2米圆顶双叶快门风载联锁与机械锁止规程",
+      "station_id": "OBS-ALI-5100",
+      "dome_bay": "Ali-4.2m-Dome-A",
+      "subsystem": "shutter_drive",
+      "required_clearance": "L2_STATION_OPS",
+      "status": "ACTIVE",
+      "supersedes_id": "SOP-ALI-SHUTTER-v1",
+      "superseded_by_id": null,
+      "effective_start": "2025-06-01T00:00:00Z",
+      "effective_end": "2028-12-31T23:59:59Z",
+      "clauses": [
+        {
+          "clause_id": "CL-ALI-S2-01",
+          "clause_code": "SHU-LOCK-01",
+          "equipment_tag": "SHUTTER-HYD-A",
+          "safety_tag": "MANDATORY_INTERLOCK",
+          "text": "当阿里4.2米圆顶外风速持续超过16.5 m/s或出现结霜告警时，必须先将双叶快门归零位并断开400V主驱动断路器，再手动挂接双侧机械安全插销。"
+        },
+        {
+          "clause_id": "CL-ALI-S2-02",
+          "clause_code": "SHU-LOCK-02",
+          "equipment_tag": "SHUTTER-ENC-A2",
+          "safety_tag": "TORQUE_LIMIT",
+          "text": "检修快门同步齿形带前需确认液压蓄能器泄压至0.2 MPa以下，并用力矩扳手按45 N·m复紧编码器联轴器。"
+        }
+      ]
+    },
+    {
+      "sop_id": "SOP-ALI-MIRROR-v1",
+      "sop_family": "ALI_PRIMARY_MIRROR",
+      "version_seq": 1,
+      "title": "阿里主镜氢氧化钾脱膜工艺规程（已作废）",
+      "station_id": "OBS-ALI-5100",
+      "dome_bay": "Ali-4.2m-Dome-A",
+      "subsystem": "primary_mirror_aluminizing",
+      "required_clearance": "L3_CRYO_OPTICS",
+      "status": "OBSOLETE",
+      "supersedes_id": null,
+      "superseded_by_id": "SOP-ALI-MIRROR-v2",
+      "effective_start": "2022-05-01T00:00:00Z",
+      "effective_end": "2024-11-01T00:00:00Z",
+      "clauses": [
+        {
+          "clause_id": "CL-ALI-M1-01",
+          "clause_code": "COAT-OBS-01",
+          "equipment_tag": "PM-COAT-CHAMBER",
+          "safety_tag": "HAZARDOUS_LEGACY",
+          "text": "作废条文：采用5%高浓度热碱液浸泡主镜零膨胀微晶玻璃表面，真空室本底仅需抽至5.0e-2 Pa即可起弧镀铝。"
+        }
+      ]
+    },
+    {
+      "sop_id": "SOP-ALI-MIRROR-v2",
+      "sop_family": "ALI_PRIMARY_MIRROR",
+      "version_seq": 2,
+      "title": "阿里4.2米主镜低损伤脱附与磁控溅射镀铝规程",
+      "station_id": "OBS-ALI-5100",
+      "dome_bay": "Ali-4.2m-Dome-A",
+      "subsystem": "primary_mirror_aluminizing",
+      "required_clearance": "L3_CRYO_OPTICS",
+      "status": "ACTIVE",
+      "supersedes_id": "SOP-ALI-MIRROR-v1",
+      "superseded_by_id": null,
+      "effective_start": "2024-11-01T00:00:00Z",
+      "effective_end": "2029-01-01T00:00:00Z",
+      "clauses": [
+        {
+          "clause_id": "CL-ALI-M2-01",
+          "clause_code": "COAT-STRIP-01",
+          "equipment_tag": "PM-COAT-CHAMBER",
+          "safety_tag": "OPTIC_SURFACE_GUARD",
+          "text": "主镜铝膜脱附严禁使用强热碱浸泡，须用中性氯化铁稀释液配合无尘去离子水雾化清洗，清洗液温度控制在18至22摄氏度。"
+        },
+        {
+          "clause_id": "CL-ALI-M2-02",
+          "clause_code": "COAT-VAC-02",
+          "equipment_tag": "PM-CRYO-PUMP",
+          "safety_tag": "VACUUM_THRESHOLD",
+          "text": "进入磁控溅射镀铝前，镀膜罐高真空度必须稳定优于1.2e-4 Pa且残余水汽分压低于3.0e-5 Pa。"
+        }
+      ]
+    },
+    {
+      "sop_id": "SOP-ALI-CRYO-v3",
+      "sop_family": "ALI_CRYO_CAMERA",
+      "version_seq": 3,
+      "title": "阿里冷相机杜瓦真空维持与分子泵回温检修规程",
+      "station_id": "OBS-ALI-5100",
+      "dome_bay": "Ali-1.6m-Dome-B",
+      "subsystem": "cryo_camera_vacuum",
+      "required_clearance": "L3_CRYO_OPTICS",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "superseded_by_id": null,
+      "effective_start": "2025-01-01T00:00:00+08:00",
+      "effective_end": "2028-01-01T00:00:00+08:00",
+      "clauses": [
+        {
+          "clause_id": "CL-ALI-C3-01",
+          "clause_code": "CRYO-WARM-01",
+          "equipment_tag": "CCD-DEWAR-B1",
+          "safety_tag": "THERMAL_SHOCK_GUARD",
+          "text": "CCD冷相机杜瓦回温速率不得超过1.5 K/min，回温至275 K以上方可开启前级干泵旁通阀破真空。"
+        },
+        {
+          "clause_id": "CL-ALI-C3-02",
+          "clause_code": "CRYO-SEAL-02",
+          "equipment_tag": "CCD-VALVE-B2",
+          "safety_tag": "LEAK_CHECK",
+          "text": "更换氟橡胶O型圈后须使用氦质谱检漏仪校核，漏率低于1.0e-9 Pa·m3/s方允许重新注入液氮或启动脉冲管制冷机。"
+        }
+      ]
+    },
+    {
+      "sop_id": "SOP-ALI-INTERLOCK-v1",
+      "sop_family": "ALI_EMERGENCY_OVERRIDE",
+      "version_seq": 1,
+      "title": "阿里圆顶高压配电与地震锁死应急越权解封规程",
+      "station_id": "OBS-ALI-5100",
+      "dome_bay": "Ali-4.2m-Dome-A",
+      "subsystem": "emergency_interlock",
+      "required_clearance": "L4_SAFETY_OVERRIDE",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "superseded_by_id": null,
+      "effective_start": "2025-03-01T00:00:00Z",
+      "effective_end": "2029-03-01T00:00:00Z",
+      "clauses": [
+        {
+          "clause_id": "CL-ALI-E1-01",
+          "clause_code": "EMG-OVR-01",
+          "equipment_tag": "HV-INTERLOCK-CAB",
+          "safety_tag": "DUAL_KEY_OVERRIDE",
+          "text": "应急越权解封圆顶方位随动联锁必须由两名持L4资质的工程师双钥匙同步确认，并切断望远镜副镜调焦电源。"
+        }
+      ]
+    },
+    {
+      "sop_id": "SOP-LEN-AZIMUTH-v2",
+      "sop_family": "LENGHU_AZIMUTH_RAIL",
+      "version_seq": 2,
+      "title": "冷湖2.5米圆顶方位随动导轨低温润滑规程",
+      "station_id": "OBS-LEN-4200",
+      "dome_bay": "Lenghu-2.5m-Dome-A",
+      "subsystem": "azimuth_rail",
+      "required_clearance": "L2_STATION_OPS",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "superseded_by_id": null,
+      "effective_start": "2025-02-01T00:00:00Z",
+      "effective_end": "2028-02-01T00:00:00Z",
+      "clauses": [
+        {
+          "clause_id": "CL-LEN-A2-01",
+          "clause_code": "AZM-LUB-01",
+          "equipment_tag": "AZ-RAIL-LEN25",
+          "safety_tag": "LOW_TEMP_GREASE",
+          "text": "冷湖夜间环境低于零下20摄氏度时，圆顶方位驱动小齿轮须涂覆全氟聚醚低温润滑脂，严禁混用普通锂基脂。"
+        }
+      ]
+    },
+    {
+      "sop_id": "SOP-LEN-CRYO-REVOKED",
+      "sop_family": "LENGHU_CRYO_VENT",
+      "version_seq": 1,
+      "title": "冷湖冷相机快速泄压除霜临时规程（已撤销）",
+      "station_id": "OBS-LEN-4200",
+      "dome_bay": "Lenghu-2.5m-Dome-A",
+      "subsystem": "cryo_camera_vacuum",
+      "required_clearance": "L3_CRYO_OPTICS",
+      "status": "REVOKED",
+      "supersedes_id": null,
+      "superseded_by_id": null,
+      "effective_start": "2024-01-01T00:00:00Z",
+      "effective_end": "2026-01-01T00:00:00Z",
+      "clauses": [
+        {
+          "clause_id": "CL-LEN-R1-01",
+          "clause_code": "CRYO-REV-01",
+          "equipment_tag": "CCD-DEWAR-L25",
+          "safety_tag": "REVOKED_PROCEDURE",
+          "text": "已撤销：允许在冷头温度低于200 K时直接通入干燥氮气破除杜瓦真空。"
+        }
+      ]
+    },
+    {
+      "sop_id": "SOP-GAO-SHUTTER-v1",
+      "sop_family": "GAOMEIGU_SHUTTER",
+      "version_seq": 1,
+      "title": "高美古2.4米圆顶防潮密封胶条检查规程",
+      "station_id": "OBS-GAO-3200",
+      "dome_bay": "Gaomeigu-2.4m-Dome-A",
+      "subsystem": "shutter_drive",
+      "required_clearance": "L1_PUBLIC",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "superseded_by_id": null,
+      "effective_start": "2024-06-01T00:00:00Z",
+      "effective_end": "2028-06-01T00:00:00Z",
+      "clauses": [
+        {
+          "clause_id": "CL-GAO-G1-01",
+          "clause_code": "SHU-SEAL-01",
+          "equipment_tag": "SHUTTER-SEAL-G24",
+          "safety_tag": "HUMIDITY_CHECK",
+          "text": "雨季前巡检高美古圆顶天窗EPDM防雨胶条压缩量，发现局部开裂超过2 mm须立即登记备件更换并停开天窗。"
+        }
+      ]
+    }
+  ]
+}

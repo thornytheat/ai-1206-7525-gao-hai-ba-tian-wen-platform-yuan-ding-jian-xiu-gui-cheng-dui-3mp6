@@ -1,0 +1,71 @@
+{
+  "policy_version": "2026.12.1",
+  "clearance_hierarchy": {
+    "L1_PUBLIC": 1,
+    "L2_STATION_OPS": 2,
+    "L3_CRYO_OPTICS": 3,
+    "L4_SAFETY_OVERRIDE": 4
+  },
+  "stations": {
+    "OBS-ALI-5100": {
+      "name": "阿里高海拔光学台站",
+      "altitude_m": 5100,
+      "bays": ["Ali-4.2m-Dome-A", "Ali-1.6m-Dome-B", "Ali-IR-Aux"],
+      "allowed_subsystems": [
+        "shutter_drive",
+        "azimuth_rail",
+        "primary_mirror_aluminizing",
+        "cryo_camera_vacuum",
+        "emergency_interlock"
+      ]
+    },
+    "OBS-LEN-4200": {
+      "name": "冷湖光学观测台站",
+      "altitude_m": 4200,
+      "bays": ["Lenghu-2.5m-Dome-A", "Lenghu-Solar-Dome"],
+      "allowed_subsystems": [
+        "shutter_drive",
+        "azimuth_rail",
+        "primary_mirror_aluminizing",
+        "cryo_camera_vacuum"
+      ]
+    },
+    "OBS-GAO-3200": {
+      "name": "高美古光学台站",
+      "altitude_m": 3200,
+      "bays": ["Gaomeigu-2.4m-Dome-A"],
+      "allowed_subsystems": [
+        "shutter_drive",
+        "azimuth_rail",
+        "cryo_camera_vacuum"
+      ]
+    },
+    "OBS-XIN-2080": {
+      "name": "南山光学联测台站",
+      "altitude_m": 2080,
+      "bays": ["Nanshan-1.2m-Dome-A"],
+      "allowed_subsystems": [
+        "shutter_drive",
+        "azimuth_rail"
+      ]
+    }
+  },
+  "role_defaults": {
+    "trainee_tech": {
+      "max_clearance": "L1_PUBLIC",
+      "permitted_subsystems": ["shutter_drive"]
+    },
+    "dome_operator": {
+      "max_clearance": "L2_STATION_OPS",
+      "permitted_subsystems": ["shutter_drive", "azimuth_rail"]
+    },
+    "cryo_specialist": {
+      "max_clearance": "L3_CRYO_OPTICS",
+      "permitted_subsystems": ["shutter_drive", "azimuth_rail", "primary_mirror_aluminizing", "cryo_camera_vacuum"]
+    },
+    "chief_engineer": {
+      "max_clearance": "L4_SAFETY_OVERRIDE",
+      "permitted_subsystems": ["shutter_drive", "azimuth_rail", "primary_mirror_aluminizing", "cryo_camera_vacuum", "emergency_interlock"]
+    }
+  }
+}
