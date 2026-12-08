@@ -47,6 +47,12 @@ def _build_parser() -> argparse.ArgumentParser:
     ask_p.add_argument("--at", default="2026-06-15T12:00:00Z", help="UTC timestamp")
     ask_p.add_argument("--top-k", type=int, default=4, help="Max retrieved clauses")
     ask_p.add_argument("--turns-json", default="[]", help="JSON array of prior dialog turns")
+    ask_p.add_argument(
+        "--request-id",
+        default="",
+        help="Idempotency key; retrying with the same ID while the catalog is "
+        "unchanged appends no new ledger entry",
+    )
 
     ed_p = sub.add_parser("edition", help="Inspect or mutate SOP editions in SQLite WAL vault")
     ed_p.add_argument(
@@ -115,6 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 history=turns,
                 evaluated_at=args.at,
                 top_k=args.top_k,
+                request_id=args.request_id or None,
             )
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0

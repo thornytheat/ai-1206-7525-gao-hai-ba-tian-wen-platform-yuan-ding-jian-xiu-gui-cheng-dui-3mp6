@@ -22,6 +22,24 @@ class LedgerEntryRecord:
     prev_hash: str
     entry_hash: str
     created_at: str
+    deduplicated: bool = False
+
+
+@dataclass(frozen=True)
+class LedgerPreInsertDecision:
+    """Authoritative field override computed inside the append transaction.
+
+    Produced by the pipeline's pre-insert guard so that a concurrent edition
+    revocation/supersession landing before issuance is reflected in both the
+    checklist and the ledger entry atomically.
+    """
+
+    config_hash: str
+    cited_clauses: tuple[str, ...]
+    blocked_obsolete: tuple[str, ...]
+    pruned_acl: tuple[str, ...]
+    abstained: bool
+    refusal_reason: str
 
 
 @dataclass(frozen=True)

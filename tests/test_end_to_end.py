@@ -112,6 +112,145 @@ class TestEndToEndObservatoryRag(unittest.TestCase):
         finally:
             pipe.close()
 
+    def test_split_condition_and_limit_clauses_combine_end_to_end(self) -> None:
+        pipe = ObservatoryDomePipeline(db_path=":memory:")
+        try:
+            res = pipe.ask(
+                utterance="阿里4.2米圆顶方位驱动电机解体检修怎么核对？",
+                station_id="OBS-ALI-5100",
+                role="dome_operator",
+                clearance_level="L2_STATION_OPS",
+                draft_sentences=[
+                    "圆顶归零位且方位随动联锁挂签、环境风速低于10.0 m/s后，按85 N·m复紧方位驱动电机地脚螺栓。",
+                ],
+            )
+            self.assertFalse(res["grounding"]["abstained"])
+            checklist = res["grounding"]["checklist"]
+            self.assertEqual(len(checklist), 1)
+            self.assertEqual(
+                set(checklist[0]["cited_clause_ids"]),
+                {"CL-ALI-AZ1-01", "CL-ALI-AZ1-02"},
+            )
+            self.assertTrue(pipe.cite_ledger.verify_chain().valid)
+        finally:
+            pipe.close()
+
+    def test_cross_equipment_torque_splice_rejected_end_to_end(self) -> None:
+        pipe = ObservatoryDomePipeline(db_path=":memory:")
+        try:
+            res = pipe.ask(
+                utterance="方位驱动电机地脚螺栓复紧力矩是多少？",
+                station_id="OBS-ALI-5100",
+                role="dome_operator",
+                clearance_level="L2_STATION_OPS",
+                draft_sentences=[
+                    "按45 N·m复紧方位驱动电机地脚螺栓并点检防松标记。",
+                ],
+            )
+            rejected = res["grounding"]["rejected_claims"]
+            self.assertTrue(res["grounding"]["abstained"])
+            self.assertEqual(rejected[0]["reason_code"], "NUMERIC_UNIT_CONFLICT")
+        finally:
+            pipe.close()
+
+    def test_concurrent_revocation_before_issuance_strips_citations(self) -> None:
+        pipe = ObservatoryDomePipeline(db_path=":memory:")
+        try:
+            def revoke_hook() -> None:
+                pipe.transition_edition(
+                    {
+                        "action": "revoke",
+                        "sop_id": "SOP-GAO-SHUTTER-v1",
+                        "expected_version": 1,
+                        "reason": "出单前并发撤回",
+                    }
+                )
+
+            res = pipe.ask(
+                utterance="高美古圆顶防雨密封胶条检查标准是什么？",
+                station_id="OBS-GAO-3200",
+                role="dome_operator",
+                clearance_level="L1_PUBLIC",
+                draft_sentences=[
+                    "雨季前巡检高美古圆顶天窗EPDM防雨胶条，局部开裂超过2 mm即停开天窗。",
+                ],
+                pre_ledger_hook=revoke_hook,
+            )
+            self.assertTrue(res["grounding"]["abstained"])
+            self.assertEqual(
+                res["grounding"]["refusal_reason"], "EVIDENCE_REVOKED_PRE_ISSUE"
+            )
+            self.assertEqual(res["grounding"]["checklist"], [])
+            self.assertEqual(res["grounding"]["cited_clause_ids"], [])
+            self.assertEqual(res["issuance_recheck"]["dropped_step_count"], 1)
+            self.assertEqual(
+                res["issuance_recheck"]["revoked_clause_ids"], ["CL-GAO-G1-01"]
+            )
+            self.assertNotEqual(
+                res["issuance_recheck"]["config_hash_at_issue"],
+                res["issuance_recheck"]["config_hash_at_query"],
+            )
+            entries = pipe.cite_ledger.list_entries()
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].cited_clauses, ())
+            self.assertTrue(entries[0].abstained)
+            self.assertEqual(entries[0].refusal_reason, "EVIDENCE_REVOKED_PRE_ISSUE")
+            self.assertTrue(pipe.cite_ledger.verify_chain().valid)
+        finally:
+            pipe.close()
+
+    def test_retry_with_same_request_id_adds_no_new_ledger_entry(self) -> None:
+        pipe = ObservatoryDomePipeline(db_path=":memory:")
+        try:
+            kwargs = dict(
+                utterance="高美古圆顶防雨密封胶条检查标准是什么？",
+                station_id="OBS-GAO-3200",
+                role="dome_operator",
+                clearance_level="L1_PUBLIC",
+                request_id="req-gao-seal-001",
+            )
+            first = pipe.ask(**kwargs)
+            second = pipe.ask(**kwargs)
+            self.assertFalse(first["ledger"]["deduplicated"])
+            self.assertTrue(second["ledger"]["deduplicated"])
+            self.assertEqual(first["ledger"]["entry_seq"], second["ledger"]["entry_seq"])
+            self.assertEqual(first["ledger"]["entry_hash"], second["ledger"]["entry_hash"])
+            entries = pipe.cite_ledger.list_entries()
+            self.assertEqual(len(entries), 1)
+            self.assertTrue(pipe.cite_ledger.verify_chain().valid)
+        finally:
+            pipe.close()
+
+    def test_retry_after_catalog_change_appends_new_ledger_entry(self) -> None:
+        pipe = ObservatoryDomePipeline(db_path=":memory:")
+        try:
+            kwargs = dict(
+                utterance="高美古圆顶防雨密封胶条检查标准是什么？",
+                station_id="OBS-GAO-3200",
+                role="dome_operator",
+                clearance_level="L1_PUBLIC",
+                request_id="req-gao-seal-002",
+            )
+            first = pipe.ask(**kwargs)
+            pipe.transition_edition(
+                {
+                    "action": "revoke",
+                    "sop_id": "SOP-GAO-SHUTTER-v1",
+                    "expected_version": 1,
+                    "reason": "规程撤回后重试",
+                }
+            )
+            second = pipe.ask(**kwargs)
+            self.assertFalse(second["ledger"]["deduplicated"])
+            self.assertNotEqual(
+                first["ledger"]["entry_seq"], second["ledger"]["entry_seq"]
+            )
+            entries = pipe.cite_ledger.list_entries()
+            self.assertEqual(len(entries), 2)
+            self.assertTrue(pipe.cite_ledger.verify_chain().valid)
+        finally:
+            pipe.close()
+
     def test_degraded_pipeline_exercises_cycles_ood_and_isolation(self) -> None:
         pipe = ObservatoryDomePipeline(db_path=":memory:")
         try:

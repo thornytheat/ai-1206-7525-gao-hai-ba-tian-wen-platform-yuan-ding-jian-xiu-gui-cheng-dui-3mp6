@@ -167,6 +167,37 @@
       ]
     },
     {
+      "sop_id": "SOP-ALI-AZMOTOR-v1",
+      "sop_family": "ALI_AZIMUTH_MOTOR",
+      "version_seq": 1,
+      "title": "阿里4.2米圆顶方位驱动电机解体与复装力矩规程",
+      "station_id": "OBS-ALI-5100",
+      "dome_bay": "Ali-4.2m-Dome-A",
+      "subsystem": "azimuth_rail",
+      "required_clearance": "L2_STATION_OPS",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "superseded_by_id": null,
+      "effective_start": "2025-04-01T00:00:00Z",
+      "effective_end": "2029-04-01T00:00:00Z",
+      "clauses": [
+        {
+          "clause_id": "CL-ALI-AZ1-01",
+          "clause_code": "AZM-COND-01",
+          "equipment_tag": "AZ-MOTOR-ALI42",
+          "safety_tag": "APPLIES_WHEN",
+          "text": "适用条件：阿里4.2米圆顶方位驱动电机解体检修仅在圆顶归零位、方位随动联锁挂签且环境风速低于10.0 m/s时适用。"
+        },
+        {
+          "clause_id": "CL-ALI-AZ1-02",
+          "clause_code": "AZM-TORQ-02",
+          "equipment_tag": "AZ-MOTOR-ALI42",
+          "safety_tag": "TORQUE_LIMIT",
+          "text": "方位驱动电机地脚螺栓复紧力矩限值为85 N·m，复紧后须点检防松标记并记录力矩扳手编号。"
+        }
+      ]
+    },
+    {
       "sop_id": "SOP-LEN-AZIMUTH-v2",
       "sop_family": "LENGHU_AZIMUTH_RAIL",
       "version_seq": 2,

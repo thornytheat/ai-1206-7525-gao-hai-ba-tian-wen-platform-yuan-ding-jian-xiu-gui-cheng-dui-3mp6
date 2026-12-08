@@ -138,6 +138,99 @@ class TestShutterCiteLedger(unittest.TestCase):
         self.assertTrue(entries[0].abstained)
         self.assertEqual(entries[0].refusal_reason, "NO_AUTHORIZED_VALID_EVIDENCE")
 
+    def test_retry_same_request_and_config_appends_no_new_entry(self) -> None:
+        first = self.ledger.record_event(
+            request_id="req-retry-1",
+            station_id="OBS-ALI-5100",
+            engineer_role="cryo_specialist",
+            config_hash="cfg-stable",
+            cited_clauses=("CL-ALI-M2-02",),
+            blocked_obsolete=(),
+            pruned_acl=(),
+            abstained=False,
+            created_at="2026-06-15T12:00:00Z",
+        )
+        retry = self.ledger.record_event(
+            request_id="req-retry-1",
+            station_id="OBS-ALI-5100",
+            engineer_role="cryo_specialist",
+            config_hash="cfg-stable",
+            cited_clauses=("CL-ALI-M2-02",),
+            blocked_obsolete=(),
+            pruned_acl=(),
+            abstained=False,
+            created_at="2026-06-15T12:00:00Z",
+        )
+        self.assertFalse(first.deduplicated)
+        self.assertTrue(retry.deduplicated)
+        self.assertEqual(retry.entry_seq, first.entry_seq)
+        self.assertEqual(retry.entry_hash, first.entry_hash)
+        ver = self.ledger.verify_chain()
+        self.assertTrue(ver.valid)
+        self.assertEqual(ver.total_entries, 1)
+
+    def test_retry_after_catalog_rotation_appends_new_entry(self) -> None:
+        first = self.ledger.record_event(
+            request_id="req-retry-2",
+            station_id="OBS-ALI-5100",
+            engineer_role="cryo_specialist",
+            config_hash="cfg-v1",
+            cited_clauses=("CL-ALI-M2-02",),
+            blocked_obsolete=(),
+            pruned_acl=(),
+            abstained=False,
+            created_at="2026-06-15T12:00:00Z",
+        )
+        rotated = self.ledger.record_event(
+            request_id="req-retry-2",
+            station_id="OBS-ALI-5100",
+            engineer_role="cryo_specialist",
+            config_hash="cfg-v2",
+            cited_clauses=("CL-ALI-M2-02",),
+            blocked_obsolete=(),
+            pruned_acl=(),
+            abstained=False,
+            created_at="2026-06-15T12:05:00Z",
+        )
+        self.assertFalse(rotated.deduplicated)
+        self.assertNotEqual(rotated.entry_seq, first.entry_seq)
+        ver = self.ledger.verify_chain()
+        self.assertTrue(ver.valid)
+        self.assertEqual(ver.total_entries, 2)
+
+    def test_pre_insert_decision_overrides_recorded_fields_atomically(self) -> None:
+        from observatory_dome_rag.shutter_cite_ledger import LedgerPreInsertDecision
+
+        def guard(_cur: object) -> LedgerPreInsertDecision:
+            return LedgerPreInsertDecision(
+                config_hash="cfg-issue",
+                cited_clauses=(),
+                blocked_obsolete=("SOP-ALI-MIRROR-v2",),
+                pruned_acl=(),
+                abstained=True,
+                refusal_reason="EVIDENCE_REVOKED_PRE_ISSUE",
+            )
+
+        entry = self.ledger.record_event(
+            request_id="req-guard-1",
+            station_id="OBS-ALI-5100",
+            engineer_role="cryo_specialist",
+            config_hash="cfg-query",
+            cited_clauses=("CL-ALI-M2-02",),
+            blocked_obsolete=(),
+            pruned_acl=(),
+            abstained=False,
+            pre_insert=guard,  # type: ignore[arg-type]
+        )
+        self.assertEqual(entry.config_hash, "cfg-issue")
+        self.assertEqual(entry.cited_clauses, ())
+        self.assertTrue(entry.abstained)
+        self.assertEqual(entry.refusal_reason, "EVIDENCE_REVOKED_PRE_ISSUE")
+        stored = self.ledger.list_entries()[0]
+        self.assertEqual(stored.cited_clauses, ())
+        self.assertEqual(stored.blocked_obsolete, ("SOP-ALI-MIRROR-v2",))
+        self.assertTrue(self.ledger.verify_chain().valid)
+
 
 if __name__ == "__main__":
     unittest.main()

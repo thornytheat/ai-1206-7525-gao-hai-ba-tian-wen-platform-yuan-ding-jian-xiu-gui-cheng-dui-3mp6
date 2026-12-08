@@ -173,6 +173,16 @@ def make_handler(runtime: DomeApiRuntime) -> type[BaseHTTPRequestHandler]:
                     if drafts is not None and not isinstance(drafts, list):
                         raise ValueError("Field 'draft_sentences' must be a list of strings.")
 
+                    request_id = body.get("request_id")
+                    if request_id is not None and (
+                        not isinstance(request_id, str)
+                        or not request_id.strip()
+                        or len(request_id) > 128
+                    ):
+                        raise ValueError(
+                            "Field 'request_id' must be a non-empty string of at most 128 chars."
+                        )
+
                     with runtime.lock:
                         result = runtime.pipeline.ask(
                             utterance=utterance,
@@ -184,6 +194,7 @@ def make_handler(runtime: DomeApiRuntime) -> type[BaseHTTPRequestHandler]:
                             evaluated_at=str(body.get("evaluated_at", "2026-06-15T12:00:00Z")),
                             top_k=top_k,
                             draft_sentences=drafts,
+                            request_id=request_id,
                         )
                     self._send_json(HTTPStatus.OK, result)
                 except (ValueError, KeyError, TypeError) as exc:

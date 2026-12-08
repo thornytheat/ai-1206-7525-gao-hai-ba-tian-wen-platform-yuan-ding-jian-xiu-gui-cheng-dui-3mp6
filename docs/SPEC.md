@@ -35,6 +35,8 @@
   $$E(z; T) = -T \cdot \left(m + \log \sum_{i=1}^{K} \exp\left(\frac{z_i}{T} - m\right)\right), \quad m = \max_i \frac{z_i}{T}$$
   默认 `temperature = 1.15`，`ood_energy_threshold = -1.35`。容差验证要求相对 `float64` 稳定参考实现绝对误差 `< 1e-6`，且在 `±500` 极端 Logits 下不产生 `NaN` 或 `Inf`。
 - 逐句核验：每句核对步骤需通过子词/领域词覆盖阈值（`>= 0.28`）及数字/量纲字面量一致性校验；若包含与引用条文冲突的数值（如将 `1.2e-4` 写为 `5.0e-2`），标记 `NUMERIC_UNIT_CONFLICT` 并剔除。
+- 条文合用判定：证据按 `(sop_id, equipment_tag)` 聚成合用束。适用条件与限值分写在同一规程同一设备的不同条文时可以合并作为一句草稿的依据（引用多条 `cited_clause_ids`）；跨设备或跨规程拼接限值一律禁止。
+- 量纲-数值双匹配：草稿中的限值（数值+单位）统一归一到 SI 量纲（压力、力矩、温度、温变速率、风速、长度、电压、漏率、比例等，支持 `18至22摄氏度` 区间与 `零下` 负值）。束内存在同量纲但数值不符的依据时标记 `NUMERIC_UNIT_CONFLICT`；束内根本不存在同量纲依据时标记 `LIMIT_BASIS_NOT_FOUND`，不得仅凭措辞相近放行。
 
 ### 1.6 离线评测与退化状态码 (`astro_rag_eval`)
 - `EMPTY_RELEVANT_SET`：查询相关集合为空，不计入 Recall@k / NDCG@k / MRR 分母。
@@ -46,3 +48,5 @@
 - 写操作统一封装于 `BEGIN IMMEDIATE` 事务；规程替代与撤销校验 `WHERE sop_id = ? AND version_seq = ?`，受影响行数不为 1 时抛出 `StaleVersionError`（HTTP 409）。
 - 台账链式摘要：`entry_hash = SHA256(canonical_json(payload_with_prev_hash))`，创世前置哈希为 64 个 `'0'`。
 - 台账导出先写入同目录临时文件并调用 `flush()` 与 `os.fsync()`，再经 `os.replace()` 原子替换目标文件。
+- 出单前重检：台账追加在 `BEGIN IMMEDIATE` 事务内执行 `pre_insert` 守卫，以事务内最新 `sop_editions` 快照重新裁决引用条文的生效状态；被并发撤回/取代的引用从清单与台账条目中同步剔除（全被剔除时记 `EVIDENCE_REVOKED_PRE_ISSUE` 拒答），条目落账使用出单时刻的 `config_hash`。
+- 幂等重试：台账按 `(request_id, config_hash)` 去重。规程目录未变时，以原问答编号重试直接返回既有条目（`deduplicated=true`），不新增台账记录；`config_hash` 变化（规程已变）则视为新事件正常追加。

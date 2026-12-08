@@ -3,6 +3,7 @@
 from .contracts import (
     AtomicExportReceipt,
     LedgerEntryRecord,
+    LedgerPreInsertDecision,
     LedgerVerificationResult,
 )
 from .service import ShutterCiteLedgerService
@@ -10,6 +11,7 @@ from .service import ShutterCiteLedgerService
 __all__ = [
     "AtomicExportReceipt",
     "LedgerEntryRecord",
+    "LedgerPreInsertDecision",
     "LedgerVerificationResult",
     "ShutterCiteLedgerService",
 ]

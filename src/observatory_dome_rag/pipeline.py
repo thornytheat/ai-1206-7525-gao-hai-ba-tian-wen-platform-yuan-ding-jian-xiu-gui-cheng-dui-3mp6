@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from observatory_dome_rag.astro_ground_check import (
     AstroGroundCheckService,
@@ -38,7 +39,10 @@ from observatory_dome_rag.optic_clause_fuser import (
     OpticClauseFuserService,
     OpticClauseRecord,
 )
-from observatory_dome_rag.shutter_cite_ledger import ShutterCiteLedgerService
+from observatory_dome_rag.shutter_cite_ledger import (
+    LedgerPreInsertDecision,
+    ShutterCiteLedgerService,
+)
 from observatory_dome_rag.station_acl_pruner import (
     AclCorpusDocument,
     EngineerAccessContext,
@@ -135,8 +139,14 @@ class ObservatoryDomePipeline:
         draft_sentences: Sequence[str] | None = None,
         allowed_bays: Sequence[str] = (),
         request_id: str | None = None,
+        pre_ledger_hook: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
-        """Execute full ACL-pruned, revision-filtered, grounded observatory RAG pipeline."""
+        """Execute full ACL-pruned, revision-filtered, grounded observatory RAG pipeline.
+
+        `pre_ledger_hook` is a test/simulation hook invoked after grounding but
+        before the ledger append; the issuance recheck inside the append
+        transaction still has the final say on which citations may be issued.
+        """
         req_id = request_id or f"req-{uuid.uuid4().hex[:12]}"
         lexed = self.lexer.lex(
             raw_utterance=utterance,
@@ -221,6 +231,113 @@ class ObservatoryDomePipeline:
 
         blocked_obsolete_ids = [b.sop_id for b in rev_result.blocked_revisions]
         pruned_acl_ids = [p.sop_id for p in acl_result.pruned_records]
+
+        clause_sop_map = {gc.clause_id: gc.sop_id for gc in ground_clauses}
+        issuance: dict[str, Any] = {}
+
+        def _pre_issuance_guard(cur: sqlite3.Cursor) -> LedgerPreInsertDecision:
+            """Re-resolve edition validity inside the ledger write transaction.
+
+            A revoke/supersede that commits after retrieval but before issuance
+            must strip the affected citations from both the checklist and the
+            ledger entry; whatever this guard returns is what gets issued.
+            """
+            rows = cur.execute(
+                """
+                SELECT sop_id, sop_family, version_seq, status, effective_start,
+                       effective_end, supersedes_id, superseded_by_id, title
+                FROM sop_editions
+                """
+            ).fetchall()
+            state = cur.execute(
+                "SELECT config_hash FROM vault_config_state WHERE singleton_id = 1"
+            ).fetchone()
+            issue_config_hash = str(state["config_hash"]) if state else config_hash
+
+            fresh_nodes = [
+                MirrorEditionNode(
+                    sop_id=str(r["sop_id"]),
+                    sop_family=str(r["sop_family"]),
+                    version_seq=int(r["version_seq"]),
+                    status=str(r["status"]),
+                    effective_start=str(r["effective_start"]),
+                    effective_end=str(r["effective_end"]),
+                    supersedes_id=r["supersedes_id"],
+                    superseded_by_id=r["superseded_by_id"],
+                    title=str(r["title"]),
+                )
+                for r in rows
+            ]
+            fresh = self.rev_resolver.resolve(
+                editions=fresh_nodes,
+                at_timestamp=evaluated_at,
+                config_hash=issue_config_hash,
+            )
+            active_now = set(fresh.active_sop_ids)
+
+            kept_items = []
+            dropped_items = []
+            for item in grounding.checklist:
+                cited = item.cited_clause_ids or (item.cited_clause_id,)
+                cited_sops = {item.cited_sop_id} | {
+                    clause_sop_map.get(cid, item.cited_sop_id) for cid in cited
+                }
+                if cited_sops <= active_now:
+                    kept_items.append(item)
+                else:
+                    dropped_items.append(item)
+
+            renumbered = [
+                replace(item, step_index=idx + 1) for idx, item in enumerate(kept_items)
+            ]
+            final_cited = tuple(
+                dict.fromkeys(
+                    cid
+                    for item in renumbered
+                    for cid in (item.cited_clause_ids or (item.cited_clause_id,))
+                )
+            )
+            final_abstained = grounding.abstained
+            final_reason = grounding.refusal_reason
+            if not renumbered and not grounding.abstained:
+                final_abstained = True
+                final_reason = "EVIDENCE_REVOKED_PRE_ISSUE"
+
+            blocked_union = tuple(
+                sorted(
+                    set(blocked_obsolete_ids)
+                    | {b.sop_id for b in fresh.blocked_revisions}
+                )
+            )
+            issuance.update(
+                rechecked=True,
+                config_hash_at_issue=issue_config_hash,
+                dropped_step_count=len(dropped_items),
+                revoked_clause_ids=sorted(
+                    {
+                        cid
+                        for item in dropped_items
+                        for cid in (item.cited_clause_ids or (item.cited_clause_id,))
+                    }
+                ),
+                final_checklist=renumbered,
+                final_cited=final_cited,
+                final_abstained=final_abstained,
+                final_reason=final_reason,
+                dropped_sentences=[item.sentence for item in dropped_items],
+            )
+            return LedgerPreInsertDecision(
+                config_hash=issue_config_hash,
+                cited_clauses=final_cited,
+                blocked_obsolete=blocked_union,
+                pruned_acl=tuple(pruned_acl_ids),
+                abstained=final_abstained,
+                refusal_reason=final_reason,
+            )
+
+        if pre_ledger_hook is not None:
+            pre_ledger_hook()
+
         ledger_entry = self.cite_ledger.record_event(
             request_id=req_id,
             station_id=station_id,
@@ -232,7 +349,21 @@ class ObservatoryDomePipeline:
             abstained=grounding.abstained,
             refusal_reason=grounding.refusal_reason,
             created_at=evaluated_at,
+            pre_insert=_pre_issuance_guard,
         )
+
+        final_checklist = issuance.get("final_checklist", list(grounding.checklist))
+        final_cited = issuance.get("final_cited", grounding.cited_clause_ids)
+        final_abstained = issuance.get("final_abstained", grounding.abstained)
+        final_reason = issuance.get("final_reason", grounding.refusal_reason)
+        revoked_pre_issue_rejections = [
+            {
+                "sentence": sent,
+                "reason_code": "CITATION_REVOKED_PRE_ISSUE",
+                "detail": "Cited SOP edition was revoked or superseded before checklist issuance.",
+            }
+            for sent in issuance.get("dropped_sentences", [])
+        ]
 
         return {
             "request_id": req_id,
@@ -277,20 +408,30 @@ class ObservatoryDomePipeline:
                 ],
             },
             "grounding": {
-                "abstained": grounding.abstained,
-                "refusal_reason": grounding.refusal_reason,
+                "abstained": final_abstained,
+                "refusal_reason": final_reason,
                 "free_energy": grounding.free_energy,
                 "energy_threshold": grounding.energy_threshold,
                 "calibrated_confidence": grounding.calibrated_confidence,
                 "grounding_coverage": grounding.grounding_coverage,
-                "checklist": [asdict(item) for item in grounding.checklist],
-                "rejected_claims": [asdict(r) for r in grounding.rejected_claims],
-                "cited_clause_ids": list(grounding.cited_clause_ids),
+                "checklist": [asdict(item) for item in final_checklist],
+                "rejected_claims": [asdict(r) for r in grounding.rejected_claims]
+                + revoked_pre_issue_rejections,
+                "cited_clause_ids": list(final_cited),
+            },
+            "issuance_recheck": {
+                "rechecked": bool(issuance.get("rechecked", False)),
+                "config_hash_at_query": config_hash,
+                "config_hash_at_issue": issuance.get("config_hash_at_issue", config_hash),
+                "dropped_step_count": issuance.get("dropped_step_count", 0),
+                "revoked_clause_ids": issuance.get("revoked_clause_ids", []),
             },
             "ledger": {
                 "entry_seq": ledger_entry.entry_seq,
                 "entry_hash": ledger_entry.entry_hash,
                 "prev_hash": ledger_entry.prev_hash,
+                "config_hash": ledger_entry.config_hash,
+                "deduplicated": ledger_entry.deduplicated,
             },
         }
 

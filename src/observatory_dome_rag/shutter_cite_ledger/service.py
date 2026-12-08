@@ -5,16 +5,18 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from observatory_dome_rag.dome_wal_db import DomeWalDatabase
 
 from .contracts import (
     AtomicExportReceipt,
     LedgerEntryRecord,
+    LedgerPreInsertDecision,
     LedgerVerificationResult,
 )
 
@@ -84,6 +86,25 @@ class ShutterCiteLedgerService:
             "misses": self._misses,
         }
 
+    @staticmethod
+    def _row_to_record(row: sqlite3.Row, deduplicated: bool = False) -> LedgerEntryRecord:
+        return LedgerEntryRecord(
+            entry_seq=int(row["entry_seq"]),
+            request_id=str(row["request_id"]),
+            station_id=str(row["station_id"]),
+            engineer_role=str(row["engineer_role"]),
+            config_hash=str(row["config_hash"]),
+            cited_clauses=tuple(json.loads(row["cited_clauses_json"])),
+            blocked_obsolete=tuple(json.loads(row["blocked_obsolete_json"])),
+            pruned_acl=tuple(json.loads(row["pruned_acl_json"])),
+            abstained=bool(row["abstained"]),
+            refusal_reason=str(row["refusal_reason"]),
+            prev_hash=str(row["prev_hash"]),
+            entry_hash=str(row["entry_hash"]),
+            created_at=str(row["created_at"]),
+            deduplicated=deduplicated,
+        )
+
     def record_event(
         self,
         request_id: str,
@@ -96,8 +117,18 @@ class ShutterCiteLedgerService:
         abstained: bool,
         refusal_reason: str = "",
         created_at: str | None = None,
+        pre_insert: Callable[[sqlite3.Cursor], LedgerPreInsertDecision | None] | None = None,
+        dedupe: bool = True,
     ) -> LedgerEntryRecord:
-        """Append a hash-chained citation or refusal audit entry inside BEGIN IMMEDIATE."""
+        """Append a hash-chained citation or refusal audit entry inside BEGIN IMMEDIATE.
+
+        When `pre_insert` is given it runs inside the same write transaction and
+        its decision replaces the recorded fields, so a revocation landing just
+        before issuance is honored atomically. When `dedupe` is on, an existing
+        entry with the same (request_id, config_hash) — i.e. a retry of an
+        undelivered receipt while the regulation catalog is unchanged — is
+        returned as-is without appending a new record.
+        """
         if config_hash != self._active_config_hash:
             self.invalidate_cache(config_hash)
 
@@ -105,8 +136,33 @@ class ShutterCiteLedgerService:
         cited_tuple = tuple(cited_clauses)
         blocked_tuple = tuple(blocked_obsolete)
         pruned_tuple = tuple(pruned_acl)
+        abstained_flag = bool(abstained)
 
         with self._db.begin_immediate() as cur:
+            if pre_insert is not None:
+                decision = pre_insert(cur)
+                if decision is not None:
+                    config_hash = decision.config_hash
+                    cited_tuple = tuple(decision.cited_clauses)
+                    blocked_tuple = tuple(decision.blocked_obsolete)
+                    pruned_tuple = tuple(decision.pruned_acl)
+                    abstained_flag = bool(decision.abstained)
+                    refusal_reason = decision.refusal_reason
+                    if config_hash != self._active_config_hash:
+                        self.invalidate_cache(config_hash)
+
+            if dedupe:
+                existing = cur.execute(
+                    """
+                    SELECT * FROM shutter_cite_ledger
+                    WHERE request_id = ? AND config_hash = ?
+                    ORDER BY entry_seq DESC LIMIT 1
+                    """,
+                    (request_id, config_hash),
+                ).fetchone()
+                if existing is not None:
+                    return self._row_to_record(existing, deduplicated=True)
+
             tail = cur.execute(
                 "SELECT entry_hash FROM shutter_cite_ledger ORDER BY entry_seq DESC LIMIT 1"
             ).fetchone()
@@ -119,7 +175,7 @@ class ShutterCiteLedgerService:
                 cited_clauses=cited_tuple,
                 blocked_obsolete=blocked_tuple,
                 pruned_acl=pruned_tuple,
-                abstained=abstained,
+                abstained=abstained_flag,
                 refusal_reason=refusal_reason,
                 prev_hash=prev_hash,
                 created_at=ts,
@@ -140,7 +196,7 @@ class ShutterCiteLedgerService:
                     json.dumps(list(cited_tuple), ensure_ascii=False),
                     json.dumps(list(blocked_tuple), ensure_ascii=False),
                     json.dumps(list(pruned_tuple), ensure_ascii=False),
-                    1 if abstained else 0,
+                    1 if abstained_flag else 0,
                     refusal_reason,
                     prev_hash,
                     entry_hash,
@@ -159,7 +215,7 @@ class ShutterCiteLedgerService:
             cited_clauses=cited_tuple,
             blocked_obsolete=blocked_tuple,
             pruned_acl=pruned_tuple,
-            abstained=bool(abstained),
+            abstained=abstained_flag,
             refusal_reason=refusal_reason,
             prev_hash=prev_hash,
             entry_hash=entry_hash,
@@ -171,26 +227,7 @@ class ShutterCiteLedgerService:
             "SELECT * FROM shutter_cite_ledger ORDER BY entry_seq ASC LIMIT ?",
             (max(1, limit),),
         )
-        entries: list[LedgerEntryRecord] = []
-        for r in rows:
-            entries.append(
-                LedgerEntryRecord(
-                    entry_seq=int(r["entry_seq"]),
-                    request_id=str(r["request_id"]),
-                    station_id=str(r["station_id"]),
-                    engineer_role=str(r["engineer_role"]),
-                    config_hash=str(r["config_hash"]),
-                    cited_clauses=tuple(json.loads(r["cited_clauses_json"])),
-                    blocked_obsolete=tuple(json.loads(r["blocked_obsolete_json"])),
-                    pruned_acl=tuple(json.loads(r["pruned_acl_json"])),
-                    abstained=bool(r["abstained"]),
-                    refusal_reason=str(r["refusal_reason"]),
-                    prev_hash=str(r["prev_hash"]),
-                    entry_hash=str(r["entry_hash"]),
-                    created_at=str(r["created_at"]),
-                )
-            )
-        return entries
+        return [self._row_to_record(r) for r in rows]
 
     def verify_chain(self) -> LedgerVerificationResult:
         """Recompute SHA-256 links from genesis to verify tamper resistance."""

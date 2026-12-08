@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import dataclass
 from typing import Sequence
 
 from .contracts import (
@@ -18,6 +19,131 @@ _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?(?:[eE][+-]?\d+)?")
 _ASCII_RE = re.compile(r"[a-z0-9]+(?:[._/-][a-z0-9]+)*", re.IGNORECASE)
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
 _SENTENCE_SPLIT_RE = re.compile(r"[。；;！!\n]+")
+
+# Unit alternation is ordered longest/most-specific first so the combined
+# regex never lets a short unit (e.g. "Pa", "K", "m", "N") shadow a compound
+# one (e.g. "Pa·m3/s", "K/min", "m/s", "N·m").
+_UNIT_ALTERNATION = (
+    r"Pa·(?:m3|m³)/s|kPa|MPa|mPa|hPa|mbar|Pa"
+    r"|N[·.*]?m|K/min|°C|℃|摄氏度|K|m/s|mm|cm|kV|kN|V|N|%|米|m"
+)
+_MEASURE_RE = re.compile(
+    r"(?P<neg>零下)?(?P<value>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*"
+    r"(?P<unit>" + _UNIT_ALTERNATION + r")(?![a-zA-Z·/])"
+)
+_RANGE_RE = re.compile(
+    r"(?P<neg1>零下)?(?P<lo>\d+(?:\.\d+)?)\s*至\s*(?P<neg2>零下)?"
+    r"(?P<hi>\d+(?:\.\d+)?)\s*(?P<unit>" + _UNIT_ALTERNATION + r")(?![a-zA-Z·/])"
+)
+
+# unit -> (dimension, multiplier to SI base, additive offset applied after scaling)
+_UNIT_TABLE: dict[str, tuple[str, float, float]] = {
+    "Pa·m3/s": ("leak_rate", 1.0, 0.0),
+    "Pa·m³/s": ("leak_rate", 1.0, 0.0),
+    "Pa": ("pressure", 1.0, 0.0),
+    "kPa": ("pressure", 1e3, 0.0),
+    "MPa": ("pressure", 1e6, 0.0),
+    "mPa": ("pressure", 1e-3, 0.0),
+    "hPa": ("pressure", 1e2, 0.0),
+    "mbar": ("pressure", 1e2, 0.0),
+    "N·m": ("torque", 1.0, 0.0),
+    "N.m": ("torque", 1.0, 0.0),
+    "N*m": ("torque", 1.0, 0.0),
+    "Nm": ("torque", 1.0, 0.0),
+    "N": ("force", 1.0, 0.0),
+    "kN": ("force", 1e3, 0.0),
+    "K": ("temperature", 1.0, 0.0),
+    "°C": ("temperature", 1.0, 273.15),
+    "℃": ("temperature", 1.0, 273.15),
+    "摄氏度": ("temperature", 1.0, 273.15),
+    "K/min": ("temperature_rate", 1.0, 0.0),
+    "m/s": ("speed", 1.0, 0.0),
+    "m": ("length", 1.0, 0.0),
+    "cm": ("length", 1e-2, 0.0),
+    "mm": ("length", 1e-3, 0.0),
+    "米": ("length", 1.0, 0.0),
+    "V": ("voltage", 1.0, 0.0),
+    "kV": ("voltage", 1e3, 0.0),
+    "%": ("ratio", 0.01, 0.0),
+}
+
+_VALUE_REL_TOL = 1e-6
+_VALUE_ABS_TOL = 1e-12
+
+
+@dataclass(frozen=True)
+class _Measure:
+    """A numeric literal bound to a physical dimension, normalized to SI."""
+
+    dimension: str
+    si_value: float
+    raw: str
+
+
+@dataclass(frozen=True)
+class _MeasureRange:
+    """An inclusive SI interval such as '18至22摄氏度'."""
+
+    dimension: str
+    si_low: float
+    si_high: float
+    raw: str
+
+
+def _to_si(value: float, unit: str) -> tuple[str, float] | None:
+    spec = _UNIT_TABLE.get(unit)
+    if spec is None:
+        return None
+    dimension, scale, offset = spec
+    return dimension, value * scale + offset
+
+
+def _values_match(a: float, b: float) -> bool:
+    return abs(a - b) <= max(_VALUE_ABS_TOL, _VALUE_REL_TOL * max(abs(a), abs(b)))
+
+
+def _extract_measurements(
+    text: str,
+) -> tuple[list[_Measure], list[_MeasureRange], set[str]]:
+    """Extract SI-normalized measures, ranges, and leftover unitless numbers."""
+    ranges: list[_MeasureRange] = []
+    covered: list[tuple[int, int]] = []
+    for m in _RANGE_RE.finditer(text):
+        converted_lo = _to_si(float(m.group("lo")) * (-1.0 if m.group("neg1") else 1.0), m.group("unit"))
+        converted_hi = _to_si(float(m.group("hi")) * (-1.0 if m.group("neg2") else 1.0), m.group("unit"))
+        if converted_lo is None or converted_hi is None:
+            continue
+        dim_lo, si_lo = converted_lo
+        dim_hi, si_hi = converted_hi
+        if dim_lo != dim_hi:
+            continue
+        ranges.append(
+            _MeasureRange(
+                dimension=dim_lo,
+                si_low=min(si_lo, si_hi),
+                si_high=max(si_lo, si_hi),
+                raw=m.group(0),
+            )
+        )
+        covered.append(m.span())
+
+    measures: list[_Measure] = []
+    for m in _MEASURE_RE.finditer(text):
+        if any(start <= m.start() < end for start, end in covered):
+            continue
+        converted = _to_si(float(m.group("value")) * (-1.0 if m.group("neg") else 1.0), m.group("unit"))
+        if converted is None:
+            continue
+        dimension, si_value = converted
+        measures.append(_Measure(dimension=dimension, si_value=si_value, raw=m.group(0)))
+        covered.append(m.span())
+
+    masked = list(text)
+    for start, end in covered:
+        for idx in range(start, end):
+            masked[idx] = " "
+    unitless = {n.lower() for n in _NUMBER_RE.findall("".join(masked))}
+    return measures, ranges, unitless
 
 
 def _extract_tokens(text: str) -> set[str]:
@@ -36,6 +162,7 @@ def _extract_tokens(text: str) -> set[str]:
 
 
 def _extract_numeric_literals(text: str) -> set[str]:
+    """Legacy raw-number extractor retained for external callers."""
     return {m.group(0).lower() for m in _NUMBER_RE.finditer(text)}
 
 
@@ -167,28 +294,93 @@ class AstroGroundCheckService:
             logits.append(logit)
         return logits
 
-    def _score_sentence_against_clause(
+    @staticmethod
+    def _bundle_key(clause: GroundingClause) -> tuple[str, str]:
+        """Combinability key: only clauses of the same SOP edition AND the same
+        equipment tag may be merged into one evidence bundle. Conditions and
+        limits split across clauses of one device combine; cross-device or
+        cross-SOP splicing is never allowed."""
+        return (clause.sop_id, clause.equipment_tag)
+
+    @staticmethod
+    def _clause_token_corpus(clause: GroundingClause) -> str:
+        return f"{clause.clause_code} {clause.equipment_tag} {clause.safety_tag} {clause.text}"
+
+    def _score_sentence_against_bundle(
         self,
         sentence: str,
-        clause: GroundingClause,
-    ) -> tuple[float, bool, str]:
+        bundle_clauses: Sequence[GroundingClause],
+    ) -> tuple[float, str, str, tuple[str, ...]]:
+        """Score a draft sentence against one equipment bundle and verify its limits.
+
+        Returns (overlap_score, verdict, detail, contributing_clause_ids) where
+        verdict is one of "OK", "NUMERIC_UNIT_CONFLICT", "LIMIT_BASIS_NOT_FOUND".
+        """
         sent_tokens = _extract_tokens(sentence)
-        clause_tokens = _extract_tokens(
-            f"{clause.clause_code} {clause.equipment_tag} {clause.safety_tag} {clause.text}"
-        )
+        bundle_tokens: set[str] = set()
+        for clause in bundle_clauses:
+            bundle_tokens |= _extract_tokens(self._clause_token_corpus(clause))
         if not sent_tokens:
-            return 0.0, False, "EMPTY_SENTENCE"
+            return 0.0, "EMPTY_SENTENCE", "", ()
 
-        overlap_ratio = len(sent_tokens & clause_tokens) / max(1, len(sent_tokens))
-        sent_nums = _extract_numeric_literals(sentence)
-        clause_nums = _extract_numeric_literals(
-            f"{clause.clause_code} {clause.equipment_tag} {clause.text}"
-        )
-        if sent_nums and clause_nums and not sent_nums.issubset(clause_nums):
-            missing = sorted(sent_nums - clause_nums)
-            return overlap_ratio, True, f"NUMERIC_CONFLICT:{','.join(missing)}"
+        overlap_ratio = len(sent_tokens & bundle_tokens) / max(1, len(sent_tokens))
 
-        return overlap_ratio, False, ""
+        sent_measures, sent_ranges, sent_unitless = _extract_measurements(sentence)
+        # A range written in the draft is checked as its two endpoint measures.
+        for rng in sent_ranges:
+            sent_measures.append(_Measure(rng.dimension, rng.si_low, rng.raw))
+            sent_measures.append(_Measure(rng.dimension, rng.si_high, rng.raw))
+
+        clause_measures: dict[str, list[_Measure]] = {}
+        clause_ranges: dict[str, list[_MeasureRange]] = {}
+        bundle_unitless: set[str] = set()
+        for clause in bundle_clauses:
+            corpus = self._clause_token_corpus(clause)
+            measures, ranges, unitless = _extract_measurements(corpus)
+            clause_measures[clause.clause_id] = measures
+            clause_ranges[clause.clause_id] = ranges
+            bundle_unitless |= unitless
+
+        conflicts: list[str] = []
+        basis_missing: list[str] = []
+        contributing: list[str] = []
+
+        for measure in sent_measures:
+            matched_clause: str | None = None
+            same_dimension = False
+            for clause in bundle_clauses:
+                cid = clause.clause_id
+                peers = [m for m in clause_measures[cid] if m.dimension == measure.dimension]
+                peer_ranges = [r for r in clause_ranges[cid] if r.dimension == measure.dimension]
+                if not peers and not peer_ranges:
+                    continue
+                same_dimension = True
+                if any(_values_match(measure.si_value, p.si_value) for p in peers) or any(
+                    r.si_low - _VALUE_ABS_TOL <= measure.si_value <= r.si_high + _VALUE_ABS_TOL
+                    for r in peer_ranges
+                ):
+                    matched_clause = cid
+                    break
+            if matched_clause is not None:
+                contributing.append(matched_clause)
+            elif same_dimension:
+                conflicts.append(measure.raw)
+            else:
+                basis_missing.append(f"{measure.raw}({measure.dimension})")
+
+        missing_unitless = sorted(sent_unitless - bundle_unitless)
+        conflicts.extend(missing_unitless)
+
+        if conflicts:
+            return overlap_ratio, "NUMERIC_UNIT_CONFLICT", f"NUMERIC_CONFLICT:{','.join(conflicts)}", ()
+        if basis_missing:
+            return (
+                overlap_ratio,
+                "LIMIT_BASIS_NOT_FOUND",
+                f"LIMIT_BASIS_NOT_FOUND:{','.join(basis_missing)}",
+                (),
+            )
+        return overlap_ratio, "OK", "", tuple(dict.fromkeys(contributing))
 
     def verify_and_synthesize(
         self,
@@ -248,66 +440,89 @@ class AstroGroundCheckService:
                 for c in clauses[:3]
             ]
 
+        bundles: dict[tuple[str, str], list[GroundingClause]] = {}
+        for clause in clauses:
+            bundles.setdefault(self._bundle_key(clause), []).append(clause)
+
         verified: list[GroundedChecklistItem] = []
         rejected: list[RejectedClaimRecord] = []
 
         for sent in candidates_sentences:
-            best_clause: GroundingClause | None = None
+            best_bundle: list[GroundingClause] | None = None
             best_score = -1.0
-            best_conflict = False
-            best_detail = ""
-            for clause in clauses:
-                score, conflict, detail = self._score_sentence_against_clause(sent, clause)
-                if conflict:
-                    if best_clause is None or score > best_score:
-                        best_clause = clause
-                        best_score = score
-                        best_conflict = True
-                        best_detail = detail
+            best_contributing: tuple[str, ...] = ()
+            # Strongest failing verdict across bundles, used only when no
+            # bundle verifies the sentence.
+            fallback_reject: tuple[float, str, str] | None = None
+
+            for bundle_clauses in bundles.values():
+                score, verdict, detail, contributing = self._score_sentence_against_bundle(
+                    sent, bundle_clauses
+                )
+                if verdict == "EMPTY_SENTENCE":
                     continue
-                if score > best_score or best_conflict:
-                    if not conflict and (best_conflict or score > best_score):
-                        best_clause = clause
-                        best_score = score
-                        best_conflict = False
-                        best_detail = ""
+                if verdict in {"NUMERIC_UNIT_CONFLICT", "LIMIT_BASIS_NOT_FOUND"}:
+                    if fallback_reject is None or score > fallback_reject[0]:
+                        fallback_reject = (score, verdict, detail)
+                    continue
+                if score > best_score:
+                    best_bundle = bundle_clauses
+                    best_score = score
+                    best_contributing = contributing
 
-            if best_conflict:
-                rejected.append(
-                    RejectedClaimRecord(
+            if best_bundle is not None and best_score >= self.min_grounding_score:
+                primary = max(
+                    best_bundle,
+                    key=lambda c: len(
+                        _extract_tokens(sent) & _extract_tokens(self._clause_token_corpus(c))
+                    ),
+                )
+                cited_ids = tuple(
+                    dict.fromkeys((primary.clause_id, *best_contributing))
+                )
+                verified.append(
+                    GroundedChecklistItem(
+                        step_index=len(verified) + 1,
                         sentence=sent,
-                        reason_code="NUMERIC_UNIT_CONFLICT",
-                        detail=best_detail,
+                        cited_clause_id=primary.clause_id,
+                        cited_sop_id=primary.sop_id,
+                        clause_code=primary.clause_code,
+                        equipment_tag=primary.equipment_tag,
+                        grounding_score=round(best_score, 4),
+                        evidence_quote=primary.text,
+                        cited_clause_ids=cited_ids,
                     )
                 )
                 continue
 
-            if best_clause is None or best_score < self.min_grounding_score:
+            if fallback_reject is not None:
+                _, verdict, detail = fallback_reject
                 rejected.append(
                     RejectedClaimRecord(
                         sentence=sent,
-                        reason_code="UNGROUNDED_CLAIM",
-                        detail=f"Max grounding overlap {max(0.0, best_score):.3f} < {self.min_grounding_score}",
+                        reason_code=verdict,
+                        detail=detail,
                     )
                 )
                 continue
 
-            verified.append(
-                GroundedChecklistItem(
-                    step_index=len(verified) + 1,
+            rejected.append(
+                RejectedClaimRecord(
                     sentence=sent,
-                    cited_clause_id=best_clause.clause_id,
-                    cited_sop_id=best_clause.sop_id,
-                    clause_code=best_clause.clause_code,
-                    equipment_tag=best_clause.equipment_tag,
-                    grounding_score=round(best_score, 4),
-                    evidence_quote=best_clause.text,
+                    reason_code="UNGROUNDED_CLAIM",
+                    detail=f"Max grounding overlap {max(0.0, best_score):.3f} < {self.min_grounding_score}",
                 )
             )
 
         total_claims = len(verified) + len(rejected)
         coverage = len(verified) / total_claims if total_claims > 0 else 0.0
-        cited_ids = tuple(dict.fromkeys(item.cited_clause_id for item in verified))
+        cited_ids = tuple(
+            dict.fromkeys(
+                cid
+                for item in verified
+                for cid in (item.cited_clause_ids or (item.cited_clause_id,))
+            )
+        )
 
         if not verified:
             return GroundingReport(

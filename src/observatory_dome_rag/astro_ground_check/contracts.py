@@ -32,6 +32,7 @@ class GroundedChecklistItem:
     equipment_tag: str
     grounding_score: float
     evidence_quote: str
+    cited_clause_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
